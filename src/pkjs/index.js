@@ -209,9 +209,58 @@ function refresh(force) {
   });
 }
 
-/** Your own 17TRACK parcels (done(err, views)); none without a key. */
+/**
+ * Signed in with Post: the parcels typed into Porch's settings go to your Post Packages (Post follows them through its
+ * own 17TRACK key, so you don't need one), and ones you remove from Porch are archived there. done() when all answered.
+ */
+function syncParcelsToPost(parcels, done) {
+  var p = post();
+  if (!p || !p.token) return done();
+  var added = load('porch_added', {});   // number -> 1 (in Post) or the reason Post refused it
+  var want = {};
+  parcels.forEach(function (x) { want[x.number] = 1; });
+  var jobs = parcels.filter(function (x) { return added[x.number] !== 1; })
+    .map(function (x) { return { op: 'add', number: x.number, body: { number: x.number, title: x.name } }; });
+  var gone = Object.keys(added).filter(function (n) { return added[n] === 1 && !want[n]; });
+
+  function request(method, op, body, cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open(method, POST_BASE + '/packages/api/' + op, true);
+    xhr.setRequestHeader('Authorization', 'Bearer ' + p.token);
+    xhr.setRequestHeader('Accept', 'application/json');
+    if (body) xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.timeout = 20000;
+    xhr.onload = function () { var out = null; try { out = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ } cb(xhr.status, out); };
+    xhr.onerror = xhr.ontimeout = function () { cb(0, null); };
+    xhr.send(body ? JSON.stringify(body) : null);
+  }
+  function run() {
+    var j = jobs.shift();
+    if (!j) { store('porch_added', added); return done(); }
+    request('POST', j.op, j.body, function (status, out) {
+      var ok = status >= 200 && status < 300;
+      if (j.op === 'add') added[j.number] = ok ? 1 : ((out && out.error) || 'not added');
+      else if (ok) delete added[j.number];
+      run();
+    });
+  }
+  if (!gone.length) return run();
+  // Ones removed from Porch: find them in Post's list and archive them there (Post keeps their history).
+  request('GET', 'list', null, function (status, out) {
+    var list = (out && out.packages) || [];
+    gone.forEach(function (n) {
+      var k = list.filter(function (x) { return String(x.number || '').toUpperCase() === n && x.source === 'manual'; })[0];
+      if (k) jobs.push({ op: 'update', number: n, body: { id: k.id, archived: true } });
+      else delete added[n];
+    });
+    run();
+  });
+}
+
+/** Your own 17TRACK parcels (done(err, views)); none without a key. Signed in with Post, only ones Post couldn't take. */
 function track17(s, force, done) {
-  var parcels = (s.parcels || []).slice(0, MAX_PARCELS);
+  var inPost = post() && post().token ? load('porch_added', {}) : {};
+  var parcels = (s.parcels || []).filter(function (p) { return inPost[p.number] !== 1; }).slice(0, MAX_PARCELS);
   if (!s.key || !parcels.length) return done(null, []);
   var numbers = parcels.map(function (p) { return p.number; });
   registerNew(numbers, function (err) {
@@ -306,7 +355,8 @@ function signInToPost(email, password, code) {
     if (xhr.status >= 200 && xhr.status < 300 && out && out.key) {
       localStorage.removeItem('porch_post_pending');
       store('porch_post', { token: String(out.key), email: String(out.email || email || pend.email || ''), kind: 'device' });
-      return refresh(true);
+      // Parcels you'd already added in Porch move into your Post Packages, so no 17TRACK key is needed from now on.
+      return syncParcelsToPost((settings().parcels || []).slice(0, MAX_PARCELS), function () { refresh(true); });
     }
     fail((out && out.error) ? String(out.error) : (xhr.status === 401 ? 'Wrong email or password' : 'Post said no (' + xhr.status + ')'));
   };
@@ -341,7 +391,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
   sendBackground();
   if (out.postSignOut) signOutOfPost();
   if ((out.postEmail && out.postPassword) || out.postCode) { signInToPost(String(out.postEmail || ''), String(out.postPassword || ''), String(out.postCode || '')); return; }
-  refresh(true);
+  syncParcelsToPost(parcels, function () { refresh(true); });
 });
 
 module.exports = { parcelView: parcelView, dayName: dayName, ST: ST };
