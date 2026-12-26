@@ -37,6 +37,13 @@ Every parcel is a little cardboard box with a face that shows how its trip is go
 
 Answers are kept on your phone for 5 minutes, so opening Porch again is instant.
 
+## Sync with Post
+
+Use [Post](https://post.williamsfyi.com) (Mailflare)? In Porch's settings, tick **Sign in with Post when I save** and
+save: Mailflare's own sign-in opens (with its 2-factor). Once signed in, Porch shows the packages Post finds in your
+shipping emails, with their live status, and no 17TRACK key is needed. Parcels you add with a 17TRACK key show too.
+Sign out from the same settings.
+
 ## Setup
 
 1. **Get a 17TRACK API key** (free): sign up at [api.17track.net](https://api.17track.net/en), then

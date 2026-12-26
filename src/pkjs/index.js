@@ -8,6 +8,10 @@
 var settingsPage = require('./settings-page');
 
 var API = 'https://api.17track.net/track/v2.4/';
+// Sync with Post: your packages from Post (Mailflare's Package Tracking), signed in through Mailflare's own page.
+var POST_BASE = 'https://mail.williamsfyi.com';
+var POST_SIGNIN = POST_BASE + '/pebble/tasks';
+var POST_STATUS = { ordered: 1, in_transit: 2, out_for_delivery: 4, delivered: 5, exception: 7 };
 var CACHE_MS = 5 * 60 * 1000;
 var MAX_PARCELS = 12;
 var MAX_EVENTS = 16;
@@ -22,6 +26,7 @@ function load(key, fallback) {
 function store(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* full */ } }
 
 function settings() { return load('porch_settings', { key: '', parcels: [] }); }
+function post() { return load('porch_post', null); }   // { token, email } once signed in with Post
 
 // ----- talking to the watch: one message at a time -----
 
@@ -136,25 +141,87 @@ function parcelView(p, item) {
   return { name: cut(p.name || p.number, 30), number: p.number, status: status, line: line, place: cut(place, 40), eta: eta, today: today, events: events };
 }
 
-/** Fetches every parcel's latest (registering new numbers first), or uses the 5-minute cache. */
+/** Your packages from Post, as the watch sees them (done(err, views)). */
+function postPackages(done) {
+  var p = post();
+  if (!p || !p.token) return done(null, []);
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', POST_BASE + '/packages/api/list', true);
+  xhr.setRequestHeader('Authorization', 'Bearer ' + p.token);
+  xhr.setRequestHeader('Accept', 'application/json');
+  xhr.timeout = 20000;
+  xhr.onload = function () {
+    if (xhr.status === 401 || xhr.status === 403) return done('Sign in with Post again in Porch\u2019s settings');
+    var out = null;
+    try { out = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+    if (xhr.status !== 200 || !out) return done('Post said no (' + xhr.status + ')');
+    done(null, (out.packages || []).filter(function (k) { return !k.archived; }).map(postView));
+  };
+  xhr.onerror = xhr.ontimeout = function () { done('No connection'); };
+  xhr.send();
+}
+
+/** One Post package as the watch sees it. */
+function postView(k) {
+  var status = POST_STATUS[k.status] !== undefined ? POST_STATUS[k.status] : ST.InTransit;
+  var eta = '', today = false;
+  if (status === ST.Delivered) {
+    var at = new Date(k.deliveredAt || k.updated || Date.now());
+    eta = 'Delivered ' + dayName(at).replace(/^(Today|Yesterday)$/, function (w) { return w.toLowerCase(); });
+  } else if (status === ST.OutForDelivery) { eta = 'Arriving today'; today = true; }
+  else if (k.eta) {
+    var d = new Date(k.eta), day = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    eta = 'Arriving ' + dayName(day).replace(/^(Today|Tomorrow)$/, function (w) { return w.toLowerCase(); });
+    today = sameDay(day, new Date());
+  }
+  var events = (k.events || []).slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); }).slice(0, MAX_EVENTS).map(function (e) {
+    var t = new Date(e.at || 0);
+    var text = String(e.text || ''), place = '';
+    var m = /^(.*) \u00b7 ([^\u00b7]+)$/.exec(text);   // 17TRACK scans read "what \u00b7 where"
+    if (m) { text = m[1]; place = m[2]; }
+    return { day: dayName(t), time: clock(t), text: cut(text, 90), place: cut(place, 40) };
+  });
+  var latest = events[0];
+  return { name: cut(k.title || 'Package', 30), number: k.number || '', status: status, line: k.statusText || ST_TEXT[status], place: latest ? latest.place : '', eta: eta, today: today, events: events, from: 'post' };
+}
+
+/** Fetches every parcel's latest (Post's packages, then your 17TRACK parcels), or uses the 5-minute cache. */
 function refresh(force) {
   var s = settings();
-  if (!s.key) return send({ ERR: 'Add your 17TRACK key in Porch\u2019s settings' });
-  var parcels = (s.parcels || []).slice(0, MAX_PARCELS);
-  if (!parcels.length) return send({ COUNT: 0, TODAY: 0 });
+  var signedIn = !!(post() && post().token);
+  if (!s.key && !signedIn) return send({ ERR: 'Sign in with Post or add a 17TRACK key in Porch\u2019s settings' });
   var cache = load('porch_cache', null);
-  if (!force && cache && Date.now() - cache.at < CACHE_MS && cache.sig === signature(parcels)) return show(cache.parcels, cache.at);
+  var sig = signature((s.parcels || []).slice(0, MAX_PARCELS)) + (signedIn ? '|post' : '');
+  if (!force && cache && Date.now() - cache.at < CACHE_MS && cache.sig === sig) return show(cache.parcels, cache.at);
+  postPackages(function (perr, fromPost) {
+    if (perr && !s.key) return fallback(perr, cache);
+    track17(s, force, function (terr, fromKey) {
+      var views = (fromPost || []).concat(fromKey || []);
+      // A number in both (Post already tracks it) shows once, as Post has it.
+      var seenNumbers = {};
+      views = views.filter(function (v) { if (!v.number) return true; if (seenNumbers[v.number]) return false; seenNumbers[v.number] = 1; return true; }).slice(0, MAX_PARCELS);
+      var err = perr || terr;
+      if (!views.length && err) return fallback(err, cache);
+      var at = Date.now();
+      store('porch_cache', { at: at, sig: sig, parcels: views });
+      show(views, at);
+      if (err) send({ ERR: err });
+    });
+  });
+}
+
+/** Your own 17TRACK parcels (done(err, views)); none without a key. */
+function track17(s, force, done) {
+  var parcels = (s.parcels || []).slice(0, MAX_PARCELS);
+  if (!s.key || !parcels.length) return done(null, []);
   var numbers = parcels.map(function (p) { return p.number; });
   registerNew(numbers, function (err) {
-    if (err) return fallback(err, cache);
+    if (err) return done(err, []);
     api('gettrackinfo', numbers.slice(0, 40).map(function (n) { return { number: n }; }), function (err2, data) {
-      if (err2) return fallback(err2, cache);
+      if (err2) return done(err2, []);
       var byNumber = {};
       (data.accepted || []).forEach(function (a) { byNumber[String(a.number).toUpperCase()] = a; });
-      var views = parcels.map(function (p) { return parcelView(p, byNumber[p.number]); });
-      var at = Date.now();
-      store('porch_cache', { at: at, sig: signature(parcels), parcels: views });
-      show(views, at);
+      done(null, parcels.map(function (p) { return parcelView(p, byNumber[p.number]); }));
     });
   });
 }
@@ -197,17 +264,36 @@ Pebble.addEventListener('appmessage', function (e) {
 });
 
 Pebble.addEventListener('showConfiguration', function () {
-  Pebble.openURL(settingsPage.pageUrl(settings(), 'pebblejs://close#'));
+  var s = settings(), p = post();
+  s.postEmail = p && p.token ? (p.email || 'your Post account') : '';
+  Pebble.openURL(settingsPage.pageUrl(s, 'pebblejs://close#'));
 });
+
+function signOutOfPost() {
+  var p = post();
+  localStorage.removeItem('porch_post');
+  if (p && p.token) {                            // end Porch's Mailflare session too
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', POST_BASE + '/api/auth/logout', true);
+    xhr.setRequestHeader('Authorization', 'Bearer ' + p.token);
+    xhr.send();
+  }
+}
 
 Pebble.addEventListener('webviewclosed', function (e) {
   if (!e || !e.response) return;
   var out;
-  try { out = JSON.parse(decodeURIComponent(e.response)); } catch (err) { return; }
+  try { out = JSON.parse(/^[{\[]/.test(e.response) ? e.response : decodeURIComponent(e.response)); } catch (err) { return; }
+  // Back from Mailflare's sign-in page: Porch now reads your Post packages.
+  if (out.token) { store('porch_post', { token: String(out.token), email: String(out.email || '') }); refresh(true); return; }
+  if (out.signout) { signOutOfPost(); refresh(true); return; }
   var parcels = (out.parcels || []).map(function (p) {
     return { name: cut(p.name, 30), number: String(p.number || '').toUpperCase().replace(/[^A-Z0-9-]/g, '') };
   }).filter(function (p) { return p.number.length >= 5 && p.number.length <= 50; }).slice(0, MAX_PARCELS);
   store('porch_settings', { key: String(out.key || '').trim(), parcels: parcels });
+  if (out.postSignOut) signOutOfPost();
+  // "Sign in with Post": open Mailflare's own sign-in (with its 2-factor); it hands back a session for Porch.
+  if (out.postSignIn) { Pebble.openURL(POST_SIGNIN); return; }
   refresh(true);
 });
 
