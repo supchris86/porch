@@ -241,7 +241,7 @@ static GColor status_color(int status) {
 #ifdef PBL_COLOR
   switch (status) {
     case ST_DELIVERED: return GColorMayGreen;
-    case ST_OUT: return GColorOrange;
+    case ST_OUT: return GColorChromeYellow;
     case ST_TRANSIT: return GColorPictonBlue;
     case ST_PICKUP: return GColorLavenderIndigo;
     case ST_INFO: return GColorCeleste;
@@ -376,7 +376,7 @@ static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *i, void *data)
   graphics_fill_rect(ctx, b, 0, GCornerNone);
 #ifdef PBL_COLOR
   if (p->today && p->status != ST_DELIVERED) {
-    graphics_context_set_fill_color(ctx, GColorOrange);
+    graphics_context_set_fill_color(ctx, GColorChromeYellow);
     graphics_fill_rect(ctx, GRect(0, 3, 4, b.size.h - 6), 2, GCornersRight);
   }
 #endif
@@ -421,6 +421,7 @@ static void select_long(MenuLayer *m, MenuIndex *i, void *ctx) { refresh_now(); 
 // ----- the parcel page -----
 
 static GFont f(const char *k) { return fonts_get_system_font(k); }
+#define ALIGN PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft)
 
 static int text_h(const char *s, GFont font, int w) {
   return graphics_text_layout_get_content_size(s, font, GRect(0, 0, w, 2000), GTextOverflowModeWordWrap, GTextAlignmentLeft).h;
@@ -452,9 +453,9 @@ static int page_layout(GContext *ctx, int w) {
     int h = text_h(values[k], f(FONT_KEY_GOTHIC_18_BOLD), tw);
     if (ctx) {
       graphics_context_set_text_color(ctx, C(GColorWindsorTan, GColorBlack));
-      graphics_draw_text(ctx, labels[k], f(FONT_KEY_GOTHIC_14), GRect(pad, y, tw, 16), GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+      graphics_draw_text(ctx, labels[k], f(FONT_KEY_GOTHIC_14), GRect(pad, y, tw, 16), GTextOverflowModeFill, ALIGN, NULL);
       graphics_context_set_text_color(ctx, GColorBlack);
-      graphics_draw_text(ctx, values[k], f(FONT_KEY_GOTHIC_18_BOLD), GRect(pad, y + 13, tw, h + 4), GTextOverflowModeWordWrap, GTextAlignmentLeft, NULL);
+      graphics_draw_text(ctx, values[k], f(FONT_KEY_GOTHIC_18_BOLD), GRect(pad, y + 13, tw, h + 4), GTextOverflowModeWordWrap, ALIGN, NULL);
     }
     y += 16 + h;
   }
@@ -464,7 +465,7 @@ static int page_layout(GContext *ctx, int w) {
     ink(ctx, 2);
     line(ctx, GPoint(pad, y), GPoint(w - pad, y));
     graphics_context_set_text_color(ctx, GColorBlack);
-    graphics_draw_text(ctx, "History", f(FONT_KEY_GOTHIC_18_BOLD), GRect(pad, y + 2, tw, 22), GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+    graphics_draw_text(ctx, "History", f(FONT_KEY_GOTHIC_18_BOLD), GRect(pad, y + 2, tw, 22), GTextOverflowModeFill, ALIGN, NULL);
   }
   y += 26;
   if (s_ev_count < 0 || s_ev_count == 0) {
@@ -474,6 +475,8 @@ static int page_layout(GContext *ctx, int w) {
     return y + h + PBL_IF_ROUND_ELSE(50, 16);
   }
   const char *day = "";
+  // round watches: the timeline sits further in, where the circle is wide enough
+  pad = PBL_IF_ROUND_ELSE(34, pad); tw = w - 2 * pad;
   int ex = pad + 14, ew = w - ex - pad;
   for (int k = 0; k < s_ev_count; k++) {
     Event *e = &s_events[k];
