@@ -1,0 +1,24 @@
+{
+  "name": "porch",
+  "author": "supchris86",
+  "version": "1.0.0",
+  "keywords": ["pebble-app", "parcel", "package", "tracking", "delivery", "17track"],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Porch",
+    "uuid": "52666708-5e15-4a4e-82bd-ba8c15c6dc26",
+    "sdkVersion": "3",
+    "projectType": "native",
+    "enableMultiJS": true,
+    "targetPlatforms": ["aplite", "basalt", "chalk", "diorite", "emery", "flint", "gabbro"],
+    "capabilities": ["configurable"],
+    "watchapp": { "watchface": false },
+    "messageKeys": ["CMD", "ERR", "COUNT", "TODAY", "INDEX", "NAME", "STATUS", "LINE", "PLACE", "ETA", "NUMBER", "IS_TODAY", "UPDATED", "EV_COUNT", "EV_INDEX", "EV_DAY", "EV_TIME", "EV_TEXT", "EV_PLACE"],
+    "resources": {
+      "media": [
+        { "menuIcon": true, "type": "bitmap", "name": "IMAGE_MENU_ICON", "file": "images/menu_icon.png" }
+      ]
+    }
+  }
+}
