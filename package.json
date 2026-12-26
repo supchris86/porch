@@ -1,8 +1,15 @@
 {
   "name": "porch",
   "author": "supchris86",
-  "version": "1.1.1",
-  "keywords": ["pebble-app", "parcel", "package", "tracking", "delivery", "17track"],
+  "version": "1.1.2",
+  "keywords": [
+    "pebble-app",
+    "parcel",
+    "package",
+    "tracking",
+    "delivery",
+    "17track"
+  ],
   "private": true,
   "dependencies": {},
   "pebble": {
@@ -11,13 +18,54 @@
     "sdkVersion": "3",
     "projectType": "native",
     "enableMultiJS": true,
-    "targetPlatforms": ["aplite", "basalt", "chalk", "diorite", "emery", "flint", "gabbro"],
-    "capabilities": ["configurable"],
-    "watchapp": { "watchface": false },
-    "messageKeys": ["CMD", "ERR", "COUNT", "TODAY", "INDEX", "NAME", "STATUS", "LINE", "PLACE", "ETA", "NUMBER", "IS_TODAY", "UPDATED", "EV_COUNT", "EV_INDEX", "EV_DAY", "EV_TIME", "EV_TEXT", "EV_PLACE"],
+    "targetPlatforms": [
+      "aplite",
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "capabilities": [
+      "configurable"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": [
+      "CMD",
+      "ERR",
+      "COUNT",
+      "TODAY",
+      "INDEX",
+      "NAME",
+      "STATUS",
+      "LINE",
+      "PLACE",
+      "ETA",
+      "NUMBER",
+      "IS_TODAY",
+      "UPDATED",
+      "EV_COUNT",
+      "EV_INDEX",
+      "EV_DAY",
+      "EV_TIME",
+      "EV_TEXT",
+      "EV_PLACE",
+      "BG_MINUTES",
+      "BG_DAYTIME",
+      "BG_BATTERY",
+      "BG_BUZZ"
+    ],
     "resources": {
       "media": [
-        { "menuIcon": true, "type": "bitmap", "name": "IMAGE_MENU_ICON", "file": "images/menu_icon.png" }
+        {
+          "menuIcon": true,
+          "type": "bitmap",
+          "name": "IMAGE_MENU_ICON",
+          "file": "images/menu_icon.png"
+        }
       ]
     }
   }

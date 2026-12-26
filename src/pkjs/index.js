@@ -253,7 +253,13 @@ function sendHistory(i) {
 
 // ----- events -----
 
-Pebble.addEventListener('ready', function () { refresh(false); });
+/** Background updates (how often the watch wakes Porch, and when it may), kept on the watch. */
+function sendBackground() {
+  var bg = settings().bg || {};
+  send({ BG_MINUTES: bg.minutes == null ? 60 : bg.minutes, BG_DAYTIME: bg.daytime === false ? 0 : 1, BG_BATTERY: bg.battery === false ? 0 : 1, BG_BUZZ: bg.buzz === false ? 0 : 1 });
+}
+
+Pebble.addEventListener('ready', function () { refresh(false); sendBackground(); });
 
 Pebble.addEventListener('appmessage', function (e) {
   var cmd = e.payload.CMD;
@@ -329,7 +335,10 @@ Pebble.addEventListener('webviewclosed', function (e) {
   var parcels = (out.parcels || []).map(function (p) {
     return { name: cut(p.name, 30), number: String(p.number || '').toUpperCase().replace(/[^A-Z0-9-]/g, '') };
   }).filter(function (p) { return p.number.length >= 5 && p.number.length <= 50; }).slice(0, MAX_PARCELS);
-  store('porch_settings', { key: String(out.key || '').trim(), parcels: parcels });
+  var bg = out.bg || {};
+  var minutes = [0, 30, 60, 180, 720].indexOf(+bg.minutes) >= 0 ? +bg.minutes : 60;
+  store('porch_settings', { key: String(out.key || '').trim(), parcels: parcels, bg: { minutes: minutes, daytime: bg.daytime !== false, battery: bg.battery !== false, buzz: bg.buzz !== false } });
+  sendBackground();
   if (out.postSignOut) signOutOfPost();
   if ((out.postEmail && out.postPassword) || out.postCode) { signInToPost(String(out.postEmail || ''), String(out.postPassword || ''), String(out.postCode || '')); return; }
   refresh(true);

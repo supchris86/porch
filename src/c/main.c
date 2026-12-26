@@ -5,6 +5,7 @@
 // delivered, bandaged when something went wrong). Select opens a parcel: its status on a coloured block, where it
 // is, when it's due, the tracking number and every scan, newest first, grouped by day. A long press on Select asks
 // 17TRACK again straight away. Your key and parcels are set in Porch's settings on your phone.
+// Background updates: Porch can wake itself on a schedule (Settings), check, buzz if a parcel moved, and close.
 
 #include <pebble.h>
 
@@ -40,6 +41,16 @@ static bool s_refreshing;
 static Event s_events[MAX_EVENTS];
 static int s_ev_count = -1;         // -1: history not here yet
 static int s_open = -1;             // the parcel the detail window shows
+
+// ----- background updates: the watch wakes Porch on a schedule, it checks, buzzes if a parcel moved, and closes -----
+
+enum { P_BG = 1, P_SEEN = 2 };
+typedef struct { int16_t minutes; uint8_t daytime, battery, buzz; } Background;
+typedef struct { uint32_t hash; uint8_t status; } Seen;
+static Background s_bg = { 60, 1, 1, 1 };
+static bool s_background;           // launched by a wake-up, not by you
+static int s_rows_got;
+static AppTimer *s_bg_timer;
 
 static Window *s_main, *s_detail;
 static MenuLayer *s_menu;
@@ -554,6 +565,54 @@ static void open_detail(int index) {
 
 // ----- messages from the phone -----
 
+static uint32_t hash(const char *t) { uint32_t h = 5381; while (*t) h = h * 33 + (uint8_t)*t++; return h; }
+
+/** Plans the next wake-up (one at a time), after the chosen gap; at night it waits for 7 AM if you asked. */
+static void schedule_next(void) {
+  wakeup_cancel_all();
+  if (s_bg.minutes <= 0) return;
+  time_t t = time(NULL) + s_bg.minutes * 60;
+  if (s_bg.daytime) {
+    struct tm tm = *localtime(&t);
+    if (tm.tm_hour < 7 || tm.tm_hour >= 22) {
+      if (tm.tm_hour >= 22) { t += 24 * 3600; tm = *localtime(&t); }
+      tm.tm_hour = 7; tm.tm_min = 3; tm.tm_sec = 0;
+      t = mktime(&tm);
+    }
+  }
+  // Another app may already wake the watch then: try a little later.
+  for (int i = 0; i < 6 && wakeup_schedule(t, 0, false) < 0; i++) t += 90;
+}
+
+static void quit(void *data) { s_bg_timer = NULL; window_stack_pop_all(false); }
+
+/** Remembers what each parcel says now. True if one moved somewhere worth a buzz since last time. */
+static bool note_seen(void) {
+  Seen old[MAX_PARCELS], now[MAX_PARCELS];
+  int n_old = persist_exists(P_SEEN) ? persist_read_data(P_SEEN, old, sizeof(old)) / (int)sizeof(Seen) : 0;
+  bool moved = false;
+  for (int i = 0; i < s_count; i++) {
+    Parcel *p = &s_parcels[i];
+    now[i].hash = hash(p->number[0] ? p->number : p->name);
+    now[i].status = p->status;
+    bool alert = p->status == ST_OUT || p->status == ST_DELIVERED || p->status == ST_FAILED || p->status == ST_EXCEPTION;
+    int was = -1;
+    for (int k = 0; k < n_old; k++) if (old[k].hash == now[i].hash) { was = old[k].status; break; }
+    if (alert && was >= 0 && was != p->status) moved = true;
+  }
+  if (s_count > 0) persist_write_data(P_SEEN, now, s_count * sizeof(Seen));
+  return moved;
+}
+
+/** Everything's in: in the background, buzz if something moved (and stay a minute so you can look), else close. */
+static void loaded(void) {
+  bool moved = note_seen();
+  if (!s_background) return;
+  if (s_bg_timer) app_timer_cancel(s_bg_timer);
+  if (moved && s_bg.buzz) { vibes_long_pulse(); s_bg_timer = app_timer_register(60000, quit, NULL); }
+  else s_bg_timer = app_timer_register(300, quit, NULL);
+}
+
 static void copy(DictionaryIterator *it, uint32_t k, char *dst, size_t n) {
   Tuple *t = dict_find(it, k);
   if (t && t->type == TUPLE_CSTRING) { strncpy(dst, t->value->cstring, n - 1); dst[n - 1] = 0; }
@@ -564,10 +623,20 @@ static int32_t num(DictionaryIterator *it, uint32_t k, int32_t fallback) {
 }
 
 static void inbox(DictionaryIterator *it, void *ctx) {
+  if (dict_find(it, MESSAGE_KEY_BG_MINUTES)) {
+    s_bg.minutes = num(it, MESSAGE_KEY_BG_MINUTES, 60);
+    s_bg.daytime = num(it, MESSAGE_KEY_BG_DAYTIME, 1) != 0;
+    s_bg.battery = num(it, MESSAGE_KEY_BG_BATTERY, 1) != 0;
+    s_bg.buzz = num(it, MESSAGE_KEY_BG_BUZZ, 1) != 0;
+    persist_write_data(P_BG, &s_bg, sizeof(s_bg));
+    schedule_next();
+    return;
+  }
   Tuple *err = dict_find(it, MESSAGE_KEY_ERR);
   if (err) {
     copy(it, MESSAGE_KEY_ERR, s_error, sizeof(s_error));
     s_refreshing = false;
+    if (s_background) { if (s_bg_timer) app_timer_cancel(s_bg_timer); s_bg_timer = app_timer_register(300, quit, NULL); }
     if (s_count > 0) { s_error[0] = 0; vibes_double_pulse(); }  // keep showing what we had
     update_main();
     return;
@@ -579,7 +648,9 @@ static void inbox(DictionaryIterator *it, void *ctx) {
     s_error[0] = 0;
     s_refreshing = false;
     for (int i = 0; i < s_count; i++) { s_parcels[i].name[0] = 0; s_parcels[i].status = ST_NOT_FOUND; strcpy(s_parcels[i].line, "\xe2\x80\xa6"); }
+    s_rows_got = 0;
     update_main();
+    if (s_count == 0) loaded();
     return;
   }
   int i = num(it, MESSAGE_KEY_INDEX, -1);
@@ -613,6 +684,7 @@ static void inbox(DictionaryIterator *it, void *ctx) {
   p->today = num(it, MESSAGE_KEY_IS_TODAY, 0) != 0;
   if (s_menu) menu_layer_reload_data(s_menu);
   if (i == s_open) relayout_page();
+  if (++s_rows_got == s_count) loaded();
 }
 
 // ----- demo (PORCH_DEMO=1 pebble build): sample parcels, touring the screens for screenshots -----
@@ -695,6 +767,14 @@ static void init(void) {
   update_main();
   app_timer_register(8000, demo_tick, NULL);
 #else
+  if (persist_exists(P_BG)) persist_read_data(P_BG, &s_bg, sizeof(s_bg));
+  s_background = launch_reason() == APP_LAUNCH_WAKEUP;
+  schedule_next();  // keeps the chain of wake-ups going, whoever opened Porch
+  if (s_background) {
+    BatteryChargeState b = battery_state_service_peek();
+    if (s_bg.battery && b.charge_percent < 20 && !b.is_charging) { s_bg_timer = app_timer_register(0, quit, NULL); return; }
+    s_bg_timer = app_timer_register(60000, quit, NULL);  // no answer from the phone in a minute: close anyway
+  }
   app_message_register_inbox_received(inbox);
   app_message_open(1024, 64);
 #endif

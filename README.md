@@ -72,3 +72,9 @@ branch.
 
 Inspired by [Parcel Tracking](https://github.com/qichuan/pebble-parcel-tracking) by Zhang Qichuan (Ship24);
 Porch is its own code and drawings, built for 17TRACK. GPL-3.0.
+
+## Background updates
+
+Porch can wake itself up to check your parcels, buzz when one moves (out for delivery, delivered, or a problem), and close again. In Porch's settings on your phone, choose how often: off, every 30 minutes, every hour (the default), every 3 hours, or twice a day. Less often saves your watch's battery. You can also have it skip the night (it checks only from 7 AM to 10 PM), skip wake-ups when the watch battery is below 20%, and turn the buzz off.
+
+The watch plans one wake-up at a time with Pebble's wakeup service. A wake-up that finds nothing new closes Porch straight away. If something moved, Porch stays open for a minute so you can look.
