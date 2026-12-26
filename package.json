@@ -1,7 +1,7 @@
 {
   "name": "porch",
   "author": "supchris86",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "keywords": ["pebble-app", "parcel", "package", "tracking", "delivery", "17track"],
   "private": true,
   "dependencies": {},

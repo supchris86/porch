@@ -8,9 +8,8 @@
 var settingsPage = require('./settings-page');
 
 var API = 'https://api.17track.net/track/v2.4/';
-// Sync with Post: your packages from Post (Mailflare's Package Tracking), signed in through Mailflare's own page.
+// Sync with Post: your packages from Post (Mailflare's Package Tracking), signed in with your Post email and password (Porch keeps a device key).
 var POST_BASE = 'https://mail.williamsfyi.com';
-var POST_SIGNIN = POST_BASE + '/pebble/tasks';
 var POST_STATUS = { ordered: 1, in_transit: 2, out_for_delivery: 4, delivered: 5, exception: 7 };
 var CACHE_MS = 5 * 60 * 1000;
 var MAX_PARCELS = 12;
@@ -266,15 +265,55 @@ Pebble.addEventListener('appmessage', function (e) {
 Pebble.addEventListener('showConfiguration', function () {
   var s = settings(), p = post();
   s.postEmail = p && p.token ? (p.email || 'your Post account') : '';
+  var pend = load('porch_post_pending', null) || {};
+  s.postLast = pend.email || '';
+  s.postNeedsCode = !!pend.challenge;
+  s.postError = pend.error || '';
   Pebble.openURL(settingsPage.pageUrl(s, 'pebblejs://close#'));
 });
+
+/**
+ * Signs in to Post with email and password (and the 2-step code when asked), the way Post for Android does:
+ * Mailflare hands back a device key, which Porch keeps instead of the password.
+ */
+function signInToPost(email, password, code) {
+  var pend = load('porch_post_pending', null) || {};
+  var body = pend.challenge && code
+    ? { challengeToken: pend.challenge, code: code.replace(/\s/g, ''), deviceName: 'Pebble (Porch)' }
+    : { email: email.toLowerCase(), password: password, deviceName: 'Pebble (Porch)' };
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', POST_BASE + '/api/auth/device', true);
+  xhr.setRequestHeader('Content-Type', 'application/json');
+  xhr.setRequestHeader('Accept', 'application/json');
+  xhr.timeout = 20000;
+  function fail(msg) {
+    store('porch_post_pending', { email: email || pend.email || '', challenge: body.challengeToken && xhr.status === 401 ? pend.challenge : null, error: msg });
+    send({ ERR: msg });
+  }
+  xhr.onload = function () {
+    var out = null;
+    try { out = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+    if (xhr.status === 200 && out && out.mfaRequired && out.challengeToken) {
+      store('porch_post_pending', { email: email, challenge: out.challengeToken, error: 'Enter the 6-digit code from your authenticator, then Save.' });
+      return send({ ERR: 'Open Porch\u2019s settings and enter your 2-step code' });
+    }
+    if (xhr.status >= 200 && xhr.status < 300 && out && out.key) {
+      localStorage.removeItem('porch_post_pending');
+      store('porch_post', { token: String(out.key), email: String(out.email || email || pend.email || ''), kind: 'device' });
+      return refresh(true);
+    }
+    fail((out && out.error) ? String(out.error) : (xhr.status === 401 ? 'Wrong email or password' : 'Post said no (' + xhr.status + ')'));
+  };
+  xhr.onerror = xhr.ontimeout = function () { fail('Couldn\u2019t reach Post. Check your phone\u2019s connection.'); };
+  xhr.send(JSON.stringify(body));
+}
 
 function signOutOfPost() {
   var p = post();
   localStorage.removeItem('porch_post');
   if (p && p.token) {                            // end Porch's Mailflare session too
     var xhr = new XMLHttpRequest();
-    xhr.open('POST', POST_BASE + '/api/auth/logout', true);
+    xhr.open(p.kind === 'device' ? 'DELETE' : 'POST', POST_BASE + (p.kind === 'device' ? '/api/auth/device' : '/api/auth/logout'), true);
     xhr.setRequestHeader('Authorization', 'Bearer ' + p.token);
     xhr.send();
   }
@@ -292,8 +331,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
   }).filter(function (p) { return p.number.length >= 5 && p.number.length <= 50; }).slice(0, MAX_PARCELS);
   store('porch_settings', { key: String(out.key || '').trim(), parcels: parcels });
   if (out.postSignOut) signOutOfPost();
-  // "Sign in with Post": open Mailflare's own sign-in (with its 2-factor); it hands back a session for Porch.
-  if (out.postSignIn) { Pebble.openURL(POST_SIGNIN); return; }
+  if ((out.postEmail && out.postPassword) || out.postCode) { signInToPost(String(out.postEmail || ''), String(out.postPassword || ''), String(out.postCode || '')); return; }
   refresh(true);
 });
 
