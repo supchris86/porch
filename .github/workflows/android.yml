@@ -1,0 +1,57 @@
+# Porch for Android: run the tests, then build the Play Store bundle, the release APK and the
+# debug APK on every push, attached to a draft release "build-v<version>". Release files are signed afterwards
+# with the upload key, outside CI.
+name: Android
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Android 17 (API 37.2) and build tools
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests
+        run: chmod +x gradlew && ./gradlew :app:testDebugUnitTest
+      - name: Build
+        run: ./gradlew :app:bundleRelease :app:assembleRelease :app:assembleDebug
+      - name: Attach the build to a draft release (no artifact storage needed)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -oE 'versionName *= *"[^"]+"' app/build.gradle.kts | head -1 | grep -oE '"[^"]+"' | tr -d '"')
+          T="build-v$V"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk dist/app-release-unsigned.apk
+          cp app/build/outputs/bundle/release/*.aab dist/app-release.aab
+          cp app/build/outputs/apk/debug/*.apk dist/app-debug.apk
+          gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --draft --title "Build $V" --notes "Unsigned CI build of $V (signed outside CI)." --target "$GITHUB_SHA"
+          gh release upload "$T" dist/* --clobber
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        if: failure()
+        with:
+          name: reports
+          path: android/app/build/reports/

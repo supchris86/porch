@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Porch: the smiling parcel, as on the Pebble app. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.9" android:scaleY="0.9" android:pivotX="54" android:pivotY="54">
+    <path android:fillColor="#E79D5E" android:pathData="M33,52 L75,52 L75,78 Q75,81 72,81 L36,81 Q33,81 33,78 Z" />
+    <path android:fillColor="#F2BE86" android:pathData="M33,52 L29,41 L54,44 L54,52 Z" />
+    <path android:fillColor="#F2BE86" android:pathData="M75,52 L79,41 L54,44 L54,52 Z" />
+    <path android:fillColor="#F8DDB5" android:pathData="M50,44 L58,44 L58,60 L50,60 Z" />
+    <path android:strokeColor="#5A3A22" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M33,52 L75,52 L75,78 Q75,81 72,81 L36,81 Q33,81 33,78 Z" />
+    <path android:strokeColor="#5A3A22" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M33,52 L29,41 L54,44 L79,41 L75,52" />
+    <path android:strokeColor="#5A3A22" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M42.5,66 Q45,62.5 47.5,66" />
+    <path android:strokeColor="#5A3A22" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M60.5,66 Q63,62.5 65.5,66" />
+    <path android:strokeColor="#5A3A22" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M50,70.5 Q54,74.5 58,70.5" />
+    <path android:fillColor="#F19A86" android:pathData="M36.9,71 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+    <path android:fillColor="#F19A86" android:pathData="M65.9,71 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+    <path android:fillColor="#E8425A" android:pathData="M78,33 C74.5,29.5 71,32.5 74,36.5 L78,40.5 L82,36.5 C85,32.5 81.5,29.5 78,33 Z" />
+    </group>
+</vector>

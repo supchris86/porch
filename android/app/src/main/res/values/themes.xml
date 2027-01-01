@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Porch" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/cream</item>
+        <item name="android:fontFamily">@font/google_sans_flex</item>
+    </style>
+    <color name="cream">#FFFBF7</color>
+    <color name="icon_background">#FFE2B3</color>
+</resources>
