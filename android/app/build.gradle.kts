@@ -49,4 +49,5 @@ dependencies {
     implementation(libs.osmdroid)
     implementation(libs.codescanner)
     testImplementation(libs.junit)
+    testImplementation(libs.orgjson)
 }
