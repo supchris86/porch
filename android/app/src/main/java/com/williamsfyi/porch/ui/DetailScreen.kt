@@ -104,7 +104,8 @@ fun DetailScreen(id: String, onBack: () -> Unit, snackbar: SnackbarHostState) {
     val sheet = rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(initialValue = SheetValue.PartiallyExpanded))
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val peek = maxHeight * 0.56f
+        val full = maxHeight
+        val peek = full * 0.56f
         BottomSheetScaffold(
             scaffoldState = sheet,
             sheetPeekHeight = peek,
@@ -115,7 +116,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, snackbar: SnackbarHostState) {
         ) {
             Box(Modifier.fillMaxSize()) {
                 if (route.isNotEmpty()) RouteMap(route, p.status, Modifier.fillMaxSize().padding(bottom = peek - 24.dp))
-                else MapStandIn(p, Modifier.fillMaxWidth().height(maxHeight - peek + 24.dp))
+                else MapStandIn(p, Modifier.fillMaxWidth().height(full - peek + 24.dp))
                 TopCard(p, onBack, Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp))
             }
         }

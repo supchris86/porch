@@ -201,3 +201,10 @@ object Packages {
         }
     }
 }
+
+/** Post says new mail came in (maybe a shipping email): look again in a moment. */
+class MailNudgeReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == "com.post.porch.CHECK" && Accounts.account.value != null) Packages.checkSoon(context)
+    }
+}

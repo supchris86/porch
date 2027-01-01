@@ -52,5 +52,11 @@
                 <data android:scheme="com.post.porch" android:path="/sso" />
             </intent-filter>
         </activity>
+        <!-- Post nudges Porch when new mail arrives (it may be a shipping email). -->
+        <receiver android:name=".MailNudgeReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="com.post.porch.CHECK" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
