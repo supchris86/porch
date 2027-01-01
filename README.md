@@ -78,3 +78,19 @@ Porch is its own code and drawings, built for 17TRACK. GPL-3.0.
 Porch can wake itself up to check your parcels, buzz when one moves (out for delivery, delivered, or a problem), and close again. In Porch's settings on your phone, choose how often: off, every 30 minutes, every hour (the default), every 3 hours, or twice a day. Less often saves your watch's battery. You can also have it skip the night (it checks only from 7 AM to 10 PM), skip wake-ups when the watch battery is below 20%, and turn the buzz off.
 
 The watch plans one wake-up at a time with Pebble's wakeup service. A wake-up that finds nothing new closes Porch straight away. If something moved, Porch stays open for a minute so you can look.
+
+## Porch for Android
+
+`android/` is Porch as a phone app: your packages from Post's Package Tracking (found in your shipping emails,
+followed live through 17TRACK), the same list as Post on the web, Post for Windows and Porch on your watch.
+
+- **Shipments** with All / Shipping / To be shipped / Delivered tabs, each parcel's doodle box, store and carrier,
+  and a coloured status line; past (archived) shipments; pull to refresh.
+- **A parcel**: a map of where it's been scanned (OpenStreetMap), the status with a progress bar, and the timeline.
+- **Add a shipment**: type, paste or scan the label's barcode; the carrier is worked out as you type.
+- **Notifications** when a parcel is found, goes out for delivery, is delivered or has a problem.
+- **Sign in** with Post (one tap when Post for Android is signed in), Mailflare's page in the browser (passkeys
+  work), or your email and password. Porch keeps a device key you can remove in Post.
+
+It replaces Packages inside Post for Android (from Post 1.0.57). Built in GitHub Actions; the unsigned builds go to
+draft releases `build-v<version>` and are signed outside CI.
