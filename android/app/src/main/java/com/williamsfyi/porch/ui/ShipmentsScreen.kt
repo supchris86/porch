@@ -178,20 +178,44 @@ private fun SectionHeader(text: String) {
         modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 20.dp, vertical = 10.dp))
 }
 
-/** One package: its box (with a dot when it changed since you looked), name, store · carrier, and the status line. */
+/**
+ * One package: its box (with a dot when it changed since you looked), name, store · carrier, the status line,
+ * the day counter, and the last two scans when it needs attention. A package that just changed glows briefly.
+ */
 @Composable
 fun ShipmentRow(p: Pkg, unseen: Boolean, onClick: () -> Unit) {
-    Column {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    val glow = remember { androidx.compose.animation.core.Animatable(if (unseen) 1f else 0f) }
+    LaunchedEffect(unseen, p.status) {
+        if (unseen) { glow.snapTo(1f); glow.animateTo(0f, androidx.compose.animation.core.tween(2400, delayMillis = 400)) }
+    }
+    val tint = statusColor(p.status).copy(alpha = 0.14f * glow.value)
+    Column(Modifier.background(tint)) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.Top) {
             Box {
                 BoxFace(p.status, 48.dp)
                 if (unseen) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(12.dp).clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surface).padding(2.dp).clip(CircleShape).background(PorchColors.transit))
             }
             Column(Modifier.weight(1f).padding(start = 18.dp)) {
-                Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (p.byLine.isNotBlank()) Text(p.byLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false))
+                    dayLabel(p)?.takeIf { !p.archived }?.let { d ->
+                        Text(d, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 8.dp, vertical = 2.dp))
+                    }
+                }
+                if (p.byLine.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(com.williamsfyi.porch.Carriers.color(p.carrier))))
+                    Text(p.byLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp))
+                }
                 Text(statusLine(p), style = MaterialTheme.typography.bodyMedium, color = statusColor(p.status), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Needs attention: the last two scans, so you can see what happened without opening it.
+                if (p.problem) p.timeline.take(2).forEach { e ->
+                    Text("• " + e.what + (e.where.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                }
             }
         }
         HorizontalDivider(Modifier.padding(start = 86.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))

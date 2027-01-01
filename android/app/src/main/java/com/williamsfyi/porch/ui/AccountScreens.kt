@@ -4,6 +4,7 @@ import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -114,6 +115,20 @@ fun AccountScreen(snackbar: SnackbarHostState) {
             ).forEach { (label, on, change) ->
                 ListItem(headlineContent = { Text(label) }, trailingContent = { Switch(checked = on, onCheckedChange = { Packages.setAlerts(change(it)) }) })
             }
+            ListItem(
+                headlineContent = { Text("Quiet hours") },
+                supportingContent = {
+                    if (alerts.quiet) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("From ")
+                        HourPicker(alerts.quietFrom) { Packages.setAlerts(alerts.copy(quietFrom = it)) }
+                        Text(" to ")
+                        HourPicker(alerts.quietTo) { Packages.setAlerts(alerts.copy(quietTo = it)) }
+                    } else Text("Notifications come any time")
+                },
+                trailingContent = { Switch(checked = alerts.quiet, onCheckedChange = { Packages.setAlerts(alerts.copy(quiet = it)) }) },
+            )
+            if (alerts.quiet) Text("Updates overnight wait and arrive together when quiet hours end.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             ListItem(
                 headlineContent = { Text("About Porch") },
@@ -130,6 +145,20 @@ fun AccountScreen(snackbar: SnackbarHostState) {
         confirmButton = { TextButton(onClick = { confirm = false; scope.launch { Accounts.signOut() } }) { Text("Sign out") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
     )
+}
+
+/** An hour ("10 PM") that opens a menu of hours. */
+@Composable
+private fun HourPicker(hour: Int, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    fun label(h: Int) = when { h == 0 -> "12 AM"; h < 12 -> "$h AM"; h == 12 -> "12 PM"; else -> "${h - 12} PM" }
+    Box {
+        Text(label(hour), color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.clickable { open = true }.padding(vertical = 4.dp))
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            (0..23).forEach { h -> androidx.compose.material3.DropdownMenuItem(text = { Text(label(h)) }, onClick = { open = false; onPick(h) }) }
+        }
+    }
 }
 
 /** Signing in: Continue with Post, Sign in with Mailflare (browser), or email and password. */

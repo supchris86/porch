@@ -32,6 +32,23 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Share a shipping email, a tracking link or a number to Porch from any app. -->
+            <intent-filter android:label="Track with Porch">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- "Track with Porch" in the menu when you select text. -->
+            <intent-filter android:label="Track with Porch">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- The widget's +. -->
+            <intent-filter>
+                <action android:name="com.post.porch.ADD" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- Post opens Porch at its packages. -->
             <intent-filter>
                 <action android:name="com.post.porch.OPEN" />
@@ -52,6 +69,13 @@
                 <data android:scheme="com.post.porch" android:path="/sso" />
             </intent-filter>
         </activity>
+        <!-- Upcoming deliveries on the home screen. -->
+        <receiver android:name=".UpcomingWidget" android:exported="true" android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_upcoming" />
+        </receiver>
         <!-- Post nudges Porch when new mail arrives (it may be a shipping email). -->
         <receiver android:name=".MailNudgeReceiver" android:exported="true">
             <intent-filter>

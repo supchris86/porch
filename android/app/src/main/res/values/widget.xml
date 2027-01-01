@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FFFBF7</color>
+    <color name="widget_text">#2B1D14</color>
+    <color name="widget_sub">#7A6656</color>
+    <color name="widget_accent">#E8743B</color>
+    <string name="widget_label">Upcoming deliveries</string>
+    <string name="widget_description">Your packages on the way, soonest first</string>
+</resources>

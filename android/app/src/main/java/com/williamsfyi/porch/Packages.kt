@@ -32,7 +32,14 @@ import java.util.concurrent.TimeUnit
 class PackagesException(message: String, val signedOut: Boolean = false) : Exception(message)
 
 /** Notification settings. */
-data class Alerts(val outForDelivery: Boolean = true, val delivered: Boolean = true, val delayed: Boolean = true, val found: Boolean = true)
+data class Alerts(
+    val outForDelivery: Boolean = true, val delivered: Boolean = true, val delayed: Boolean = true, val found: Boolean = true,
+    /** Quiet hours: notifications between [quietFrom] and [quietTo] (hours, 0-23) wait until morning. */
+    val quiet: Boolean = true, val quietFrom: Int = 22, val quietTo: Int = 8,
+) {
+    fun isQuiet(hour: Int) = quiet && quietFrom != quietTo &&
+        (if (quietFrom < quietTo) hour in quietFrom until quietTo else hour >= quietFrom || hour < quietTo)
+}
 
 /**
  * Your packages, kept in Post's Package Tracking (found in your shipping emails, followed live through 17TRACK):
@@ -66,12 +73,14 @@ object Packages {
         _list.value = parsePackages(p.getString("cache", "") ?: "")
         _syncedAt.value = p.getLong("syncedAt", 0)
         _unseen.value = p.getStringSet("unseen", emptySet())!!.toSet()
-        _alerts.value = Alerts(p.getBoolean("a_ofd", true), p.getBoolean("a_del", true), p.getBoolean("a_exc", true), p.getBoolean("a_new", true))
+        _alerts.value = Alerts(p.getBoolean("a_ofd", true), p.getBoolean("a_del", true), p.getBoolean("a_exc", true), p.getBoolean("a_new", true),
+            p.getBoolean("a_quiet", true), p.getInt("a_qfrom", 22), p.getInt("a_qto", 8))
     }
 
     fun setAlerts(a: Alerts) {
         _alerts.value = a
-        prefs().edit().putBoolean("a_ofd", a.outForDelivery).putBoolean("a_del", a.delivered).putBoolean("a_exc", a.delayed).putBoolean("a_new", a.found).apply()
+        prefs().edit().putBoolean("a_ofd", a.outForDelivery).putBoolean("a_del", a.delivered).putBoolean("a_exc", a.delayed).putBoolean("a_new", a.found)
+            .putBoolean("a_quiet", a.quiet).putInt("a_qfrom", a.quietFrom).putInt("a_qto", a.quietTo).apply()
     }
 
     fun seen(id: String) {
@@ -117,6 +126,7 @@ object Packages {
         p.edit().putString("cache", raw).putString("statuses", statuses.toString()).putLong("syncedAt", System.currentTimeMillis())
             .putStringSet("unseen", unseen).apply()
         _list.value = list; _syncedAt.value = System.currentTimeMillis(); _unseen.value = unseen
+        runCatching { Widgets.update(app) }
         return changed
     }
 
@@ -143,7 +153,9 @@ object Packages {
         if (Accounts.account.value == null) return
         val first = !prefs().contains("statuses")
         val before = prefs().getString("statuses", null)
-        val list = runCatching { call("list") }.getOrNull() ?: return
+        val list = runCatching { call("list") }.getOrNull()
+        flushHeld()
+        list ?: return
         if (first) return
         val was = runCatching { JSONObject(before ?: "{}") }.getOrDefault(JSONObject())
         val a = _alerts.value
@@ -162,7 +174,29 @@ object Packages {
         }
     }
 
+    private fun quietNow() = _alerts.value.isQuiet(java.time.LocalTime.now().hour)
+
+    /** During quiet hours a notification waits (the newest per package) and is shown at the first check after. */
+    private fun hold(p: Pkg, title: String, text: String) {
+        val held = runCatching { JSONObject(prefs().getString("held", "{}")!!) }.getOrDefault(JSONObject())
+        held.put(p.id, JSONObject().put("title", title).put("text", text))
+        prefs().edit().putString("held", held.toString()).apply()
+    }
+
+    private fun flushHeld() {
+        if (quietNow()) return
+        val raw = prefs().getString("held", null) ?: return
+        prefs().edit().remove("held").apply()
+        val held = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        held.keys().forEach { id ->
+            val p = _list.value.firstOrNull { it.id == id } ?: return@forEach
+            val n = held.optJSONObject(id) ?: return@forEach
+            notify(p, n.optString("title"), n.optString("text"))
+        }
+    }
+
     private fun notify(p: Pkg, title: String, text: String) {
+        if (quietNow()) { hold(p, title, text); return }
         if (Build.VERSION.SDK_INT >= 33 && app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = app.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) nm.createNotificationChannel(

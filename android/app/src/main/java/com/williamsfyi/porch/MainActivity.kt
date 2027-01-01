@@ -52,7 +52,7 @@ sealed interface Page {
     data object Shipments : Page
     data object Account : Page
     data object Past : Page
-    data object Add : Page
+    data class Add(val text: String = "") : Page
     data class Detail(val id: String) : Page
 }
 
@@ -91,10 +91,21 @@ class MainActivity : ComponentActivity() {
         open(intent)
     }
 
-    /** A notification opens its package. */
+    /**
+     * A notification or the widget opens its package; the widget's + opens Add; text shared from any app, or chosen
+     * from "Track with Porch" when you select text, opens Add with the tracking numbers found in it.
+     */
     private fun open(intent: Intent?) {
-        val id = intent?.getStringExtra(EXTRA_PACKAGE) ?: return
-        stack.clear(); stack.add(Page.Shipments); stack.add(Page.Detail(id))
+        intent ?: return
+        intent.getStringExtra(EXTRA_PACKAGE)?.let { id -> stack.clear(); stack.add(Page.Shipments); stack.add(Page.Detail(id)); return }
+        val text = when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()).joinToString("\n")
+            Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+            Intent.ACTION_VIEW -> intent.dataString
+            ACTION_ADD -> ""
+            else -> return
+        } ?: return
+        stack.clear(); stack.add(Page.Shipments); stack.add(Page.Add(text.take(20000)))
     }
 
     @androidx.compose.runtime.Composable
@@ -125,10 +136,10 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize().padding(bottom = if (showTabs) pad.calculateBottomPadding() else androidx.compose.ui.unit.Dp(0f))) {
                 AnimatedContent(top, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { page ->
                     when (page) {
-                        Page.Shipments -> ShipmentsScreen(past = false, onOpen = { push(Page.Detail(it.id)) }, onAdd = { push(Page.Add) }, onPast = { push(Page.Past) }, onBack = { pop() }, snackbar = snackbar)
+                        Page.Shipments -> ShipmentsScreen(past = false, onOpen = { push(Page.Detail(it.id)) }, onAdd = { push(Page.Add()) }, onPast = { push(Page.Past) }, onBack = { pop() }, snackbar = snackbar)
                         Page.Past -> ShipmentsScreen(past = true, onOpen = { push(Page.Detail(it.id)) }, onAdd = {}, onPast = {}, onBack = { pop() }, snackbar = snackbar)
                         Page.Account -> AccountScreen(snackbar)
-                        Page.Add -> AddScreen(onBack = { pop() }, onAdded = { p -> pop(); if (p != null) push(Page.Detail(p.id)) })
+                        is Page.Add -> AddScreen(initial = page.text, onBack = { pop() }, onAdded = { p -> pop(); if (p != null) push(Page.Detail(p.id)) })
                         is Page.Detail -> DetailScreen(page.id, onBack = { pop() }, snackbar = snackbar)
                     }
                 }
@@ -136,5 +147,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    companion object { const val EXTRA_PACKAGE = "package" }
+    companion object {
+        const val EXTRA_PACKAGE = "package"
+        const val ACTION_ADD = "com.post.porch.ADD"
+    }
 }

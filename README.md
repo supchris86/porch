@@ -94,3 +94,12 @@ followed live through 17TRACK), the same list as Post on the web, Post for Windo
 
 It replaces Packages inside Post for Android (from Post 1.0.57). Built in GitHub Actions; the unsigned builds go to
 draft releases `build-v<version>` and are signed outside CI.
+
+### New in 1.1
+
+- **The carrier fills itself in as you type**, from the number's shape (UPS, USPS, FedEx, DHL, Amazon, OnTrac, LaserShip, and international post such as Royal Mail, Canada Post and China Post); other carriers it could be are one tap away.
+- **Clipboard**: a tracking number you've copied is offered when you open Add.
+- **Share to Porch** from any app (a shipping email, a tracking link), or select text and choose *Track with Porch*; Porch picks out the tracking numbers.
+- **Home-screen widget** with upcoming deliveries.
+- **Quiet hours** (10 PM to 8 AM by default, configurable): overnight updates wait until morning.
+- **Day counter**, carrier colours, the last two scans on shipments that need attention, and a glow on shipments that just changed.

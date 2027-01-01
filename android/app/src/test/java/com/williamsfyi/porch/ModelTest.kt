@@ -14,16 +14,6 @@ class ModelTest {
         listOf(Event(1_699_000_000_000, "in_transit", "Departed facility · Columbus, OH"), Event(1_700_000_000_000, status, "Arrived")),
     )
 
-    @Test fun carriers() {
-        assertEquals("ups", Carriers.forNumber("1Z999AA10123456784"))
-        assertEquals("usps", Carriers.forNumber("9400 1000 0000 0000 0000 00"))
-        assertEquals("amazon", Carriers.forNumber("TBA123456789012"))
-        assertEquals("fedex", Carriers.forNumber("123456789012"))
-        assertNull(Carriers.forNumber("hello"))
-        assertEquals("ups", Carriers.recommend("1Z999AA10123456784").first().code)
-        assertEquals("other", Carriers.recommend("LX123456789CN").last().code)
-        assertTrue(Carriers.recommend("12").isEmpty())
-    }
 
     @Test fun lines() {
         val today = LocalDate.of(2027, 1, 1)

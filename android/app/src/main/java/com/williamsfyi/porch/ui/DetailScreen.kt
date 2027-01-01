@@ -203,6 +203,7 @@ private fun Sheet(p: Pkg) {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp)) {
             Info("Carrier", p.carrierName.ifBlank { "—" }, Modifier.weight(1f))
             Info("Tracking number", p.number, Modifier.weight(1.6f))
+            com.williamsfyi.porch.dayLabel(p)?.let { Info(if (p.delivered) "Journey" else "On the way", it.removePrefix("Took "), Modifier.weight(0.9f)) }
         }
         Spacer(Modifier.height(12.dp))
         if (events.isEmpty()) Text("No scans yet. Updates show up here as the carrier scans it.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

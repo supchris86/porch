@@ -38,6 +38,22 @@ data class Pkg(
     val byLine get() = listOf(store, carrierName).filter { it.isNotBlank() }.distinct().joinToString(" · ")
     /** The newest scan first. */
     val timeline get() = events.sortedByDescending { it.at }
+    /** When the carrier first scanned it (the journey's start), if it has. */
+    val firstScan get() = events.filter { it.status != "ordered" }.minOfOrNull { it.at }
+    /** Days on the way so far, or how many it took once delivered (Parcel's day counter); null before the first scan. */
+    fun days(now: Long = System.currentTimeMillis()): Int? {
+        val start = firstScan ?: return null
+        val end = if (delivered) (deliveredAt ?: updated) else now
+        val zone = ZoneId.systemDefault()
+        val d = java.time.temporal.ChronoUnit.DAYS.between(Instant.ofEpochMilli(start).atZone(zone).toLocalDate(), Instant.ofEpochMilli(end).atZone(zone).toLocalDate())
+        return maxOf(0, d.toInt()) + if (delivered) 0 else 1
+    }
+}
+
+/** "Day 3", or "Took 4 days". */
+fun dayLabel(p: Pkg, now: Long = System.currentTimeMillis()): String? {
+    val d = p.days(now) ?: return null
+    return if (p.delivered) (if (d == 0) "Same day" else "Took $d day" + (if (d == 1) "" else "s")) else "Day $d"
 }
 
 /** An ETA is a calendar day, sent as UTC midnight of that day. */
@@ -78,53 +94,6 @@ fun headline(p: Pkg) = when (p.status) {
 fun eventTime(at: Long): String {
     val t = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
     return t.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)) + "  " + t.format(timeFmt)
-}
-
-object Carriers {
-    data class Carrier(val code: String, val name: String)
-
-    val known = listOf(
-        Carrier("ups", "UPS"), Carrier("usps", "USPS"), Carrier("fedex", "FedEx"), Carrier("dhl", "DHL"),
-        Carrier("amazon", "Amazon"), Carrier("ontrac", "OnTrac"), Carrier("lasership", "LaserShip"),
-        Carrier("other", "Another carrier (17TRACK works it out)"),
-    )
-
-    fun name(code: String) = known.firstOrNull { it.code == code }?.name ?: code
-
-    /** The carrier a number's shape points to (the same rules as Post's Package Tracking), or null. */
-    fun forNumber(raw: String): String? {
-        val n = raw.uppercase(Locale.ROOT).replace(Regex("\\s+"), "")
-        return when {
-            Regex("^1Z[0-9A-Z]{16}$").matches(n) -> "ups"
-            Regex("^TBA\\d{12}$").matches(n) -> "amazon"
-            Regex("^\\d{3}-\\d{7}-\\d{7}$").matches(n) -> "amazon"
-            Regex("^1LS[0-9A-Z]{12,15}$").matches(n) -> "lasership"
-            Regex("^(9[1-5]\\d{20}|9[1-5]\\d{24}|82\\d{8}|[A-Z]{2}\\d{9}US)$").matches(n) -> "usps"
-            Regex("^[CD]\\d{14}$").matches(n) -> "ontrac"
-            Regex("^(\\d{12}|\\d{15}|\\d{20})$").matches(n) -> "fedex"
-            Regex("^\\d{10,11}$").matches(n) -> "dhl"
-            else -> null
-        }
-    }
-
-    /**
-     * Carriers to offer for a number being typed: the one its shape points to first, then others it could be
-     * (digits only: FedEx, USPS, DHL), then 17TRACK's automatic detection for anything else.
-     */
-    fun recommend(raw: String): List<Carrier> {
-        val n = raw.uppercase(Locale.ROOT).replace(Regex("\\s+"), "")
-        if (n.length < 4) return emptyList()
-        val first = forNumber(n)
-        val maybe = buildList {
-            first?.let { add(it) }
-            if (n.startsWith("1Z")) add("ups")
-            if (n.startsWith("TBA")) add("amazon")
-            if (n.all { it.isDigit() }) { add("fedex"); add("usps"); add("dhl") }
-            if (n.endsWith("US")) add("usps")
-            add("other")
-        }.distinct()
-        return maybe.map { c -> known.first { it.code == c } }
-    }
 }
 
 /** Reads /packages/api's answer. */
